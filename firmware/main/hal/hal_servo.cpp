@@ -4,134 +4,284 @@
  * SPDX-License-Identifier: MIT
  */
 #include "hal.h"
-#include "drivers/SCServo_lib/src/SCSCL.h"
 #include <stackchan/stackchan.h>
 #include <smooth_ui_toolkit.hpp>
 #include <mooncake_log.h>
 #include <settings.h>
+#include <driver/ledc.h>
+#include <driver/gpio.h>
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 
 using namespace smooth_ui_toolkit;
 using namespace stackchan::motion;
 
-static SCSCL _scs_bus;
+// LEDC 配置
+#define SERVO_PWM_FREQ_HZ       50    // 标准 50Hz（舵机要求）
+#define SERVO_PWM_RESOLUTION     10    // 10-bit resolution (0-1023)
+#define SERVO_PWM_TIMER         LEDC_TIMER_0
+#define SERVO_PWM_MODE          LEDC_LOW_SPEED_MODE
 
-class ScsServo : public Servo {
+// 脉宽范围（微秒）
+#define SERVO_PULSE_MIN_US      500   // 0度
+#define SERVO_PULSE_MAX_US      2500  // 180度
+#define SERVO_PULSE_CENTER_US   1500  // 90度
+
+// 周期（微秒）
+#define SERVO_PERIOD_US         20000  // 50Hz = 20ms
+
+class PwmServo : public Servo {
 public:
-    static inline const std::string _tag = "ScsServo";
+    static inline const std::string _tag = "PwmServo";
 
-    ScsServo(int id, Vector2i angleLimit, const std::string& settingNs, const std::string& zeroPosKey,
-             bool enablePwmMode = false)
-        : _id(id), _setting_ns(settingNs), _zero_pos_key(zeroPosKey), _enable_pwm_mode(enablePwmMode)
+    PwmServo(gpio_num_t pin, Vector2i angleLimit, const std::string& settingNs, const std::string& zeroPosKey)
+        : _pin(pin), _setting_ns(settingNs), _zero_pos_key(zeroPosKey)
     {
         set_angle_limit(angleLimit);
 
         Settings settings(_setting_ns, false);
-        _zero_pos = settings.GetInt(_zero_pos_key, 0);
+        _zero_pos = settings.GetInt(_zero_pos_key, 90);
 
-        mclog::tagInfo(_tag, "id: {} get zero pos: {} from settings", _id, _zero_pos);
+        mclog::tagInfo(_tag, "pin: {} get zero pos: {} from settings, angle limit: [{}, {}]",
+                       (int)_pin, _zero_pos, angleLimit.x, angleLimit.y);
+
+        _init_pwm();
+        _move_to_center();
+    }
+
+    ~PwmServo()
+    {
+        if (_pin != GPIO_NUM_NC) {
+            // 释放 LEDC 通道
+            ledc_stop(SERVO_PWM_MODE, _channel, 0);
+        }
     }
 
     void set_angle_impl(int angle) override
     {
-        int mapped_angle = _zero_pos + angle * 16 / 5 / 10;  // 一步对应 0.3125度, 0.3125 = 5/16
-        if (mapped_angle < 0) {
-            mapped_angle = 0;
+        if (_pin == GPIO_NUM_NC) {
+            mclog::tagWarn(_tag, "set_angle_impl called but pin is NC");
+            return;
         }
 
-        // mclog::tagInfo(_tag, "id: {} mapped angle: {}", _id, mapped_angle);
+        int target_angle = _zero_pos + angle;
+        target_angle = uitk::clamp(target_angle, 0, 180);
 
-        check_mode(Mode::Position);
-        _scs_bus.WritePos(_id, mapped_angle, 20, 0);
+        mclog::tagInfo(_tag, "set_angle_impl: pin: {} input_angle: {} zero_pos: {} target_angle: {}",
+                       (int)_pin, angle, _zero_pos, target_angle);
+
+        _write_pwm(target_angle);
+        _last_move_time = GetHAL().millis();
     }
 
     int getCurrentAngle() override
     {
-        int current_pos = _scs_bus.ReadPos(_id);
-        int angle       = (current_pos - _zero_pos) * 5 * 10 / 16;
-        angle           = uitk::clamp(angle, getAngleLimit().x, getAngleLimit().y);
-        // mclog::tagInfo(_tag, "id: {} current pos: {} angle: {}", _id, current_pos, angle);
-        return angle;
+        if (_pin == GPIO_NUM_NC) {
+            return 0;
+        }
+
+        // PWM 舵机无法读取实际角度，返回当前目标角度
+        return _current_angle - _zero_pos;
     }
 
     bool isMoving() override
     {
-        int moving = _scs_bus.ReadMove(_id);
-        // mclog::tagInfo(_tag, "id: {} moving: {}", _id, moving);
-        return moving != 0;
+        if (_pin == GPIO_NUM_NC) {
+            return false;
+        }
+
+        // PWM 舵机无法检测运动状态，通过时间估算
+        uint32_t now = GetHAL().millis();
+        uint32_t elapsed = now - _last_move_time;
+
+        // 根据角度移动量估算时间，简单假设每移动1度需要10ms
+        int angle_diff = abs(_current_angle - _prev_target_angle);
+        uint32_t estimated_time = angle_diff * 10;
+
+        return elapsed < (estimated_time + 100); // 加100ms缓冲
     }
 
     void setTorqueEnabled(bool enabled) override
     {
         Servo::setTorqueEnabled(enabled);
-        _scs_bus.EnableTorque(_id, enabled ? 1 : 0);
-        // mclog::tagInfo(_tag, "id: {} set torque: {}", _id, enabled);
+        _torque_enabled = enabled;
+
+        if (_pin != GPIO_NUM_NC) {
+            if (!enabled) {
+                // 释放扭矩：停止发送 PWM 信号
+                ledc_stop(SERVO_PWM_MODE, _channel, 0);
+            } else {
+                // 重新使能：恢复当前位置
+                _write_pwm(_current_angle);
+            }
+        }
     }
 
     bool getTorqueEnabled() override
     {
-        int torque_enable = _scs_bus.ReadToqueEnable(_id);
-        // mclog::tagInfo(_tag, "id: {} torque enable: {}", _id, torque_enable);
-        return torque_enable > 0;
+        return _torque_enabled;
     }
 
     void setCurrentAngleAsZero() override
     {
-        _zero_pos = _scs_bus.ReadPos(_id);
+        if (_pin == GPIO_NUM_NC) {
+            return;
+        }
+
+        _zero_pos = _current_angle;  // 将当前位置设为零点
 
         Settings settings(_setting_ns, true);
         settings.SetInt(_zero_pos_key, _zero_pos);
 
-        mclog::tagInfo(_tag, "id: {} set zero pos: {} to settings", _id, _zero_pos);
+        mclog::tagInfo(_tag, "pin: {} set zero pos: {} to settings",
+                       (int)_pin, _zero_pos);
     }
 
     void rotate(int velocity) override
     {
-        velocity = uitk::clamp(velocity, -1000, 1000);
-
-        if (!_enable_pwm_mode) {
+        if (_pin == GPIO_NUM_NC) {
             return;
         }
 
-        int mapped_velocity = map_range(velocity, 0, 1000, 0, 1023);
+        // PWM 舵机不支持连续旋转模式，但可以模拟
+        velocity = uitk::clamp(velocity, -1000, 1000);
 
-        check_mode(Mode::PWM);
-        _scs_bus.WritePWM(_id, mapped_velocity);
+        if (velocity == 0) {
+            // 停止在当前位置
+            _write_pwm(_current_angle);
+        } else {
+            // 将速度映射到角度偏移，模拟旋转效果
+            // 速度范围 -1000 到 1000，映射到 -45 到 +45 度
+            int angle_offset = velocity / 22;  // 1000/22 ≈ 45
+            int target = uitk::clamp(90 + angle_offset, 0, 180);
+            _write_pwm(target);
+            _last_move_time = GetHAL().millis();
+        }
     }
 
 private:
-    enum class Mode { Position = 0, PWM = 1 };
-
-    int _id       = -1;
-    int _zero_pos = 0;
+    gpio_num_t _pin;
+    int _zero_pos = 90;
+    int _current_angle = 90;
+    int _prev_target_angle = 90;
     std::string _setting_ns;
     std::string _zero_pos_key;
-    Mode _current_mode = Mode::Position;
-    bool _enable_pwm_mode;
+    ledc_channel_t _channel;
+    bool _torque_enabled = true;
+    uint32_t _last_move_time = 0;
 
-    uint32_t _last_true_move_ms     = 0;
-    const uint32_t STOP_DEBOUNCE_MS = 250;
-
-    void check_mode(Mode targetMode)
+    void _init_pwm()
     {
-        if (targetMode == _current_mode) {
+        if (_pin == GPIO_NUM_NC) {
             return;
         }
 
-        _scs_bus.SwitchMode(_id, static_cast<uint8_t>(targetMode));
-        _current_mode = targetMode;
+        // 配置 LEDC 定时器
+        ledc_timer_config_t timer_conf = {
+            .speed_mode = SERVO_PWM_MODE,
+            .duty_resolution = (ledc_timer_bit_t)SERVO_PWM_RESOLUTION,
+            .timer_num = SERVO_PWM_TIMER,
+            .freq_hz = SERVO_PWM_FREQ_HZ,
+            .clk_cfg = LEDC_AUTO_CLK
+        };
+        ESP_ERROR_CHECK(ledc_timer_config(&timer_conf));
+
+        // 静态分配 LEDC 通道
+        static int next_channel_num = 0;
+        _channel = (ledc_channel_t)next_channel_num;
+        next_channel_num++;
+
+        if (_channel > LEDC_CHANNEL_7) {
+            mclog::tagError(_tag, "No more LEDC channels available!");
+            return;
+        }
+
+        // 配置 LEDC 通道
+        ledc_channel_config_t channel_conf = {
+            .gpio_num = _pin,
+            .speed_mode = SERVO_PWM_MODE,
+            .channel = _channel,
+            .intr_type = LEDC_INTR_DISABLE,
+            .timer_sel = SERVO_PWM_TIMER,
+            .duty = 0,
+            .hpoint = 0
+        };
+        ESP_ERROR_CHECK(ledc_channel_config(&channel_conf));
+
+        mclog::tagInfo(_tag, "PWM initialized on pin {} with channel {}", (int)_pin, (int)_channel);
+    }
+
+    void _move_to_center()
+    {
+        if (_pin == GPIO_NUM_NC) {
+            mclog::tagInfo(_tag, "pin: NC - skipping move_to_center");
+            return;
+        }
+
+        mclog::tagInfo(_tag, "pin: {} moving to center (90°)", (int)_pin);
+
+        // 移动到中心位置
+        _write_pwm(90);
+        vTaskDelay(pdMS_TO_TICKS(500));  // 等待舵机移动到位
+
+        mclog::tagInfo(_tag, "pin: {} move to center completed", (int)_pin);
+    }
+
+    void _write_pwm(int angle)
+    {
+        if (_pin == GPIO_NUM_NC) {
+            mclog::tagWarn(_tag, "pin: NC - skipping PWM write");
+            return;
+        }
+
+        if (!_torque_enabled) {
+            mclog::tagDebug(_tag, "pin: {} torque disabled - skipping PWM write", (int)_pin);
+            return;
+        }
+
+        // 限制角度范围
+        angle = uitk::clamp(angle, 0, 180);
+
+        _prev_target_angle = _current_angle;
+        _current_angle = angle;
+
+        // 计算脉宽（微秒）
+        // 0度 -> 500us, 180度 -> 2500us
+        float pulse_us = SERVO_PULSE_MIN_US + (angle * (SERVO_PULSE_MAX_US - SERVO_PULSE_MIN_US) / 180.0f);
+
+        // 转换为占空比（0-1023，10-bit）
+        // 占空比 = (脉宽 / 周期) * 2^10
+        uint32_t duty = (uint32_t)(pulse_us * 1023.0f / SERVO_PERIOD_US);
+
+        // 限制占空比范围
+        if (duty > 1023) {
+            duty = 1023;
+        }
+
+        // 设置占空比
+        ESP_ERROR_CHECK(ledc_set_duty(SERVO_PWM_MODE, _channel, duty));
+        ESP_ERROR_CHECK(ledc_update_duty(SERVO_PWM_MODE, _channel));
+
+        mclog::tagInfo(_tag, "pin: {} angle: {}° pulse: {}us duty: {}", (int)_pin, angle, (int)pulse_us, duty);
     }
 };
 
 void Hal::servo_init()
 {
-    mclog::tagInfo("HAL-Servo", "init");
+    mclog::tagInfo("HAL-Servo", "init - PWM mode");
 
-    _scs_bus.begin(UART_NUM_1, 1000000, 6, 7);
+    // 使用 GPIO 2 和 GPIO 4 控制 PWM 舵机（更可靠的引脚）
+    // Yaw 舵机：GPIO 2，角度范围 -1280 到 1280（映射到 0-180度）
+    // Pitch 舵机：GPIO 4，角度范围 0 到 900（映射到 0-180度）
 
-    auto motion =
-        std::make_unique<Motion>(std::make_unique<ScsServo>(1, Vector2i(-1280, 1280), "servo", "zero_pos_1", true),
-                                 std::make_unique<ScsServo>(2, Vector2i(0, 900), "servo", "zero_pos_2"));
+    auto motion = std::make_unique<Motion>(
+        std::make_unique<PwmServo>(GPIO_NUM_6, Vector2i(-1280, 1280), "servo", "zero_pos_1"),
+        std::make_unique<PwmServo>(GPIO_NUM_7, Vector2i(0, 900), "servo", "zero_pos_2")
+    );
+
     motion->init();
 
     GetStackChan().attachMotion(std::move(motion));
+
+    mclog::tagInfo("HAL-Servo", "PWM servos initialized - Yaw: GPIO 6, Pitch: GPIO 7");
 }
