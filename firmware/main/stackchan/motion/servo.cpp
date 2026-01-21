@@ -69,6 +69,7 @@ void Servo::update()
 void Servo::move(int angle)
 {
     apply_default_spring_options();
+    setTorqueEnabled(true);  // 自动使能扭矩
     update_angle_anim_target(angle);
 }
 
@@ -77,6 +78,7 @@ void Servo::moveWithSpringParams(int angle, float stiffness, float damping)
     _angle_anim.springOptions().visualDuration = 0.0f;  // Disable timing override
     _angle_anim.springOptions().stiffness      = stiffness;
     _angle_anim.springOptions().damping        = damping;
+    setTorqueEnabled(true);  // 自动使能扭矩
 
     update_angle_anim_target(angle);
 }

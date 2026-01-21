@@ -281,6 +281,12 @@ void Hal::servo_init()
 
     motion->init();
 
+    // 上电时将两个舵机角度置为90度
+    motion->setTorqueEnabled(true);
+    motion->yawServo().setCurrentAngleAsZero();  // 设置当前位置为零点
+    motion->pitchServo().setCurrentAngleAsZero();  // 设置当前位置为零点
+    motion->goHome(500);  // 移动到零点位置（90度）
+
     GetStackChan().attachMotion(std::move(motion));
 
     mclog::tagInfo("HAL-Servo", "PWM servos initialized - Yaw: GPIO 6, Pitch: GPIO 7");
