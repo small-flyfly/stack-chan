@@ -239,9 +239,9 @@ private:
             return;
         }
 
-        // 限制角度范围，只能在零点位置的±20度范围内移动
-        int min_angle = _zero_pos - 20;
-        int max_angle = _zero_pos + 20;
+        // 限制角度范围，只能在零点位置的±30度范围内移动
+        int min_angle = _zero_pos - 30;
+        int max_angle = _zero_pos + 30;
 
         // 确保范围在0-180度之间
         min_angle = uitk::clamp(min_angle, 0, 180);

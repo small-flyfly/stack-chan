@@ -94,8 +94,8 @@ private:
             speed        = 100;
         }
 
-        target_yaw   = uitk::clamp(target_yaw, -1280, 1280);
-        target_pitch = uitk::clamp(target_pitch, 0, 900);
+        target_yaw   = uitk::clamp(target_yaw, -300, 300);
+        target_pitch = uitk::clamp(target_pitch, -300, 300);
         speed        = uitk::clamp(speed, 0, 1000);
 
         motion.moveWithSpeed(target_yaw, target_pitch, speed);

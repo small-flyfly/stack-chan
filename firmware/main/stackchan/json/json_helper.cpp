@@ -164,7 +164,11 @@ static ServoKeyframe parse_servo(ArduinoJson::JsonObject jsonObject)
 {
     ServoKeyframe kf;
     if (jsonObject["angle"].is<int>()) {
-        kf.angle = jsonObject["angle"];
+        int original_angle = jsonObject["angle"];
+        // 将角度映射到±3·0度范围内，以适配PWM舵机的限制
+        // 原始角度范围假设为-180到180度，映射到-30到30度
+        kf.angle = uitk::clamp(original_angle, -180, 180);
+        kf.angle = (kf.angle * 30) / 180;  // 缩放到±30度范围
     }
     if (jsonObject["speed"].is<int>()) {
         kf.speed = jsonObject["speed"];
