@@ -11,14 +11,14 @@ using namespace uitk;
 namespace stackchan::motion {
 
 static SpringOptions_t _default_spring_options = {
-    .stiffness = 170.0,
-    .damping   = 26.0,
+    .stiffness = 120.0,  // 降低刚度，使动作更柔和
+    .damping   = 18.0,   // 降低阻尼，增加一点弹性
 
-    .mass     = 1.0,
+    .mass     = 1.2,      // 增加质量，使动作更有分量感
     .velocity = 0.0,
 
-    .restSpeed = 0.1,
-    .restDelta = 0.1,
+    .restSpeed = 0.05,   // 降低静止速度阈值，更精确控制
+    .restDelta = 0.05,   // 降低静止位置阈值，更精确控制
 
     .duration       = 0.0,
     .bounce         = 0.0,
@@ -116,18 +116,21 @@ uitk::SpringOptions_t Servo::map_speed_to_spring_options(int speed)
     speed = uitk::clamp(speed, 0, 1000);
 
     // 1. 计算 Stiffness (刚度)
-    // 使用二次方映射: k = k_min + (speed/1000)^2 * k_range
-    // 当 speed=500 时，k 约为 10 + 0.25 * 640 = 170
-    float k_min           = 10.0f;
-    float k_max           = 650.0f;
+    // 使用三次方映射使低速时更柔和，高速时更有力
+    // 当 speed=0 时，k = 80
+    // 当 speed=500 时，k = 80 + 0.125 * 320 = 120
+    // 当 speed=1000 时，k = 80 + 320 = 400
+    float k_min           = 80.0f;
+    float k_max           = 400.0f;
     float normalizedSpeed = speed / 1000.0f;
-    float stiffness       = k_min + (normalizedSpeed * normalizedSpeed) * (k_max - k_min);
+    // 使用三次方映射，使低速时更平滑
+    float stiffness = k_min + powf(normalizedSpeed, 3.0f) * (k_max - k_min);
 
     // 2. 计算 Damping (阻尼)
-    // 为了保持临界阻尼(无过冲，最快稳定)，公式为 d = 2 * sqrt(m * k)
-    // 如果想要带一点点弹性感(bounce)，可以将系数从 2.0 降到 1.5~1.8
-    float mass    = 1.0f;
-    float damping = 2.0f * sqrtf(mass * stiffness);
+    // 使用略低于临界阻尼的值，增加一点点弹性感
+    // 临界阻尼系数从 2.0 降到 1.8，使动作更自然
+    float mass    = 1.2f;  // 与默认质量一致
+    float damping = 1.8f * sqrtf(mass * stiffness);
 
     // 3. 构造选项
     uitk::SpringOptions_t options = _default_spring_options;
@@ -136,14 +139,10 @@ uitk::SpringOptions_t Servo::map_speed_to_spring_options(int speed)
     options.mass                  = mass;
 
     // 4. 动态调整静止阈值
-    // 高速时阈值大一点可以防止由于离散计算导致的微小抖动
-    if (speed > 800) {
-        options.restDelta = 0.5f;
-        options.restSpeed = 0.5f;
-    } else {
-        options.restDelta = 0.1f;
-        options.restSpeed = 0.1f;
-    }
+    // 根据速度平滑调整阈值，使动作更精确
+    float threshold_factor = 0.05f + (normalizedSpeed * 0.15f);
+    options.restDelta = threshold_factor;
+    options.restSpeed = threshold_factor;
 
     return options;
 }

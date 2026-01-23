@@ -239,8 +239,16 @@ private:
             return;
         }
 
-        // 限制角度范围
-        angle = uitk::clamp(angle, 0, 180);
+        // 限制角度范围，只能在零点位置的±20度范围内移动
+        int min_angle = _zero_pos - 20;
+        int max_angle = _zero_pos + 20;
+
+        // 确保范围在0-180度之间
+        min_angle = uitk::clamp(min_angle, 0, 180);
+        max_angle = uitk::clamp(max_angle, 0, 180);
+
+        // 限制角度在允许范围内
+        angle = uitk::clamp(angle, min_angle, max_angle);
 
         _prev_target_angle = _current_angle;
         _current_angle = angle;
@@ -262,7 +270,8 @@ private:
         ESP_ERROR_CHECK(ledc_set_duty(SERVO_PWM_MODE, _channel, duty));
         ESP_ERROR_CHECK(ledc_update_duty(SERVO_PWM_MODE, _channel));
 
-        mclog::tagInfo(_tag, "pin: {} angle: {}° pulse: {}us duty: {}", (int)_pin, angle, (int)pulse_us, duty);
+        mclog::tagInfo(_tag, "pin: {} angle: {}° pulse: {}us duty: {} (zero_pos: {}°, range: {}°-{}°)", 
+                      (int)_pin, angle, (int)pulse_us, duty, _zero_pos, min_angle, max_angle);
     }
 };
 
@@ -283,9 +292,9 @@ void Hal::servo_init()
 
     // 上电时将两个舵机角度置为90度
     motion->setTorqueEnabled(true);
-    motion->yawServo().setCurrentAngleAsZero();  // 设置当前位置为零点
-    motion->pitchServo().setCurrentAngleAsZero();  // 设置当前位置为零点
-    motion->goHome(500);  // 移动到零点位置（90度）
+    // 直接移动到90度位置，不设置当前位置为零点
+    motion->yawServo().moveWithSpeed(0, 500);
+    motion->pitchServo().moveWithSpeed(0, 500);
 
     GetStackChan().attachMotion(std::move(motion));
 

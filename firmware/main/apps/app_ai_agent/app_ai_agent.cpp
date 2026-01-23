@@ -37,16 +37,12 @@ void AppAiAgent::onOpen()
 {
     mclog::tagInfo(getAppInfo().name, "on open");
 
-    // 将舵机角度置为90度
+    // 将舵机角度置为90度，与上电初始化流程一致
     if (GetStackChan().hasMotion()) {
         // 先设置扭矩使能
         GetStackChan().motion().setTorqueEnabled(true);
-        // 重新设置零点
-        GetStackChan().motion().yawServo().setCurrentAngleAsZero();
-        GetStackChan().motion().pitchServo().setCurrentAngleAsZero();
-        // 移动到90度位置
-        GetStackChan().motion().yawServo().moveWithSpeed(0, 500);
-        GetStackChan().motion().pitchServo().moveWithSpeed(0, 500);
+        // 使用goHome()方法移动到零点位置，与上电初始化流程一致 
+        GetStackChan().motion().goHome(100);
     }
 
     GetHAL().startXiaozhi();
