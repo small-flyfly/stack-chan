@@ -42,8 +42,8 @@ public:
         Settings settings(_setting_ns, false);
         _zero_pos = settings.GetInt(_zero_pos_key, 90);
 
-        mclog::tagInfo(_tag, "pin: {} get zero pos: {} from settings, angle limit: [{}, {}]",
-                       (int)_pin, _zero_pos, angleLimit.x, angleLimit.y);
+        // mclog::tagInfo(_tag, "pin: {} get zero pos: {} from settings, angle limit: [{}, {}]",
+        //                (int)_pin, _zero_pos, angleLimit.x, angleLimit.y);
 
         _init_pwm();
         _move_to_center();
@@ -65,10 +65,10 @@ public:
         }
 
         int target_angle = _zero_pos + angle;
-        target_angle = uitk::clamp(target_angle, 0, 180);
+        // target_angle = uitk::clamp(target_angle, 0, 180);
 
-        mclog::tagInfo(_tag, "set_angle_impl: pin: {} input_angle: {} zero_pos: {} target_angle: {}",
-                       (int)_pin, angle, _zero_pos, target_angle);
+        // mclog::tagInfo(_tag, "set_angle_impl: pin: {} input_angle: {} zero_pos: {} target_angle: {}",
+        //                (int)_pin, angle, _zero_pos, target_angle);
 
         _write_pwm(target_angle);
         _last_move_time = GetHAL().millis();
@@ -239,16 +239,25 @@ private:
             return;
         }
 
-        // 限制角度范围，只能在零点位置的±30度范围内移动
-        int min_angle = _zero_pos - 30;
-        int max_angle = _zero_pos + 30;
+        angle=(180-((angle*180)/1800));//反转方向
 
-        // 确保范围在0-180度之间
-        min_angle = uitk::clamp(min_angle, 0, 180);
-        max_angle = uitk::clamp(max_angle, 0, 180);
+        if((int)_pin == 6)
+        {
+            int min_angle = _zero_pos - 50;
+            int max_angle = _zero_pos + 50;
+            angle = uitk::clamp(angle, min_angle, max_angle);
+            mclog::tagInfo(_tag, "<>    angle: {}° ", angle-_zero_pos);
+        }
+        if((int)_pin == 7)
+        {
+            int min_angle = _zero_pos ;
+            int max_angle = _zero_pos + 40;
+            angle = uitk::clamp(angle, min_angle, max_angle);
+            mclog::tagInfo(_tag, "||    angle: {}° ", angle-_zero_pos);
+        }
 
-        // 限制角度在允许范围内
-        angle = uitk::clamp(angle, min_angle, max_angle);
+
+        mclog::tagInfo(_tag, "xianzhi                    angle: {}° ", angle-_zero_pos);
 
         _prev_target_angle = _current_angle;
         _current_angle = angle;
@@ -270,8 +279,8 @@ private:
         ESP_ERROR_CHECK(ledc_set_duty(SERVO_PWM_MODE, _channel, duty));
         ESP_ERROR_CHECK(ledc_update_duty(SERVO_PWM_MODE, _channel));
 
-        mclog::tagInfo(_tag, "pin: {} angle: {}° pulse: {}us duty: {} (zero_pos: {}°, range: {}°-{}°)", 
-                      (int)_pin, angle, (int)pulse_us, duty, _zero_pos, min_angle, max_angle);
+        // mclog::tagInfo(_tag, "pin: {} angle: {}° pulse: {}us duty: {} (zero_pos: {}°, range: {}°-{}°)", 
+        //               (int)_pin, angle, (int)pulse_us, duty, _zero_pos, min_angle, max_angle);
     }
 };
 
