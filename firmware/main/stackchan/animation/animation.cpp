@@ -24,12 +24,7 @@ void Keyframe::apply()
     apply_feature(rightEye, avatar.rightEye());
     apply_feature(mouth, avatar.mouth());
 
-    // 应用舵机角度，并限制在零点±30度范围内
-    auto apply_servo = [&](const ServoKeyframe& kf, motion::Servo& servo) {
-        // 限制角度在±30度范围内
-        int clamped_angle = uitk::clamp(kf.angle, -30, 30);
-        servo.moveWithSpeed(clamped_angle, kf.speed);
-    };
+    auto apply_servo = [&](const ServoKeyframe& kf, motion::Servo& servo) { servo.moveWithSpeed(kf.angle, kf.speed); };
     apply_servo(yawServo, motion.yawServo());
     apply_servo(pitchServo, motion.pitchServo());
 }

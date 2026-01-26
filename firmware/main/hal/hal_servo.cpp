@@ -238,7 +238,7 @@ private:
             mclog::tagDebug(_tag, "pin: {} torque disabled - skipping PWM write", (int)_pin);
             return;
         }
-        angle=((90-angle)/10)+90;//映射到0-180度
+        angle=((_zero_pos-angle)/10)+_zero_pos;//映射到0-180度
         
 
         if((int)_pin == 6)
@@ -252,7 +252,8 @@ private:
         if((int)_pin == 7)
         {
             mclog::tagInfo(_tag, "||    angle: {}° ", angle-_zero_pos);
-            int min_angle = _zero_pos ;
+
+            int min_angle = _zero_pos - 20;
             int max_angle = _zero_pos + 40;
             angle = uitk::clamp(angle, min_angle, max_angle);
             
@@ -290,22 +291,12 @@ void Hal::servo_init()
 {
     mclog::tagInfo("HAL-Servo", "init - PWM mode");
 
-    // 使用 GPIO 2 和 GPIO 4 控制 PWM 舵机（更可靠的引脚）
-    // Yaw 舵机：GPIO 2，角度范围 -1280 到 1280（映射到 0-180度）
-    // Pitch 舵机：GPIO 4，角度范围 0 到 900（映射到 0-180度）
-
     auto motion = std::make_unique<Motion>(
         std::make_unique<PwmServo>(GPIO_NUM_6, Vector2i(-1280, 1280), "servo", "zero_pos_1"),
         std::make_unique<PwmServo>(GPIO_NUM_7, Vector2i(0, 900), "servo", "zero_pos_2")
     );
 
     motion->init();
-
-    // 上电时将两个舵机角度置为90度
-    motion->setTorqueEnabled(true);
-    // 直接移动到90度位置，不设置当前位置为零点
-    motion->yawServo().moveWithSpeed(0, 500);
-    motion->pitchServo().moveWithSpeed(0, 500);
 
     GetStackChan().attachMotion(std::move(motion));
 

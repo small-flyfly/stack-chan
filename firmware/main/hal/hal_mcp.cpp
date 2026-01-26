@@ -24,10 +24,10 @@ void Hal::xiaozhi_mcp_init()
         "self.motion.set_angles",
         "Set the angles of the robot's servos (head movement). Yaw controls left/right (-1280 to "
         "1280), Pitch controls up/down (0 to 900). Note: 10 units equals 1 degree. For natural movement, prefer angles "
-        "within +/- 300 (30 degrees) unless instructed otherwise. Speed controls the movement speed (100-1000).",
+        "within +/- 300 (30 degrees) unless instructed otherwise. Speed controls the movement speed (100-500).",
         PropertyList({Property("yaw", kPropertyTypeInteger, 0, -1280, 1280),
                       Property("pitch", kPropertyTypeInteger, 0, 0, 900),
-                      Property("speed", kPropertyTypeInteger, 150, 100, 1000)}),
+                      Property("speed", kPropertyTypeInteger, 150, 100, 500)}),
         [this](const PropertyList& properties) -> ReturnValue {
             int pitch = properties["pitch"].value<int>();
             int yaw   = properties["yaw"].value<int>();

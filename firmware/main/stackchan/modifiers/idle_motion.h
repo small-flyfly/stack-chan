@@ -70,23 +70,23 @@ private:
 
         int32_t target_yaw   = current_yaw;
         int32_t target_pitch = current_pitch;
-        int speed            = 400;
+        int speed            = 200;
 
         if (action < 5) {
             // 50% chance: Casual look around (Look at a random point in front)
             target_yaw   = Random::getInstance().getInt(-300, 300);
             target_pitch = Random::getInstance().getInt(100, 250);
-            speed        = Random::getInstance().getInt(200, 500);  // Slow to medium speed
+            speed        = Random::getInstance().getInt(100, 200);  // Slow to medium speed
         } else if (action < 7) {
             // 20% chance: Small adjustment / "Breathing" (Very small movement from current)
             target_yaw += Random::getInstance().getInt(-100, 100);
             target_pitch += Random::getInstance().getInt(-50, 50);
-            speed = Random::getInstance().getInt(100, 300);  // Very slow
+            speed = Random::getInstance().getInt(100, 200);  // Very slow
         } else if (action < 9) {
             // 20% chance: Quick glance (Faster, smaller range)
             target_yaw += Random::getInstance().getInt(-100, 100);
             target_pitch += Random::getInstance().getInt(-30, 30);
-            speed = Random::getInstance().getInt(300, 600);  // Fast
+            speed = Random::getInstance().getInt(100, 300);  // Fast
         } else {
             // 10% chance: Return to center / Neutral
             target_yaw   = 0;

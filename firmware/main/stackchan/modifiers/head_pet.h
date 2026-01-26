@@ -117,7 +117,7 @@ private:
                 break;
 
             case 2:  // 兴奋大幅度抬头
-                target_pitch += Random::getInstance().getInt(250, 400);
+                target_pitch += Random::getInstance().getInt(150, 300);
                 break;
         }
 
