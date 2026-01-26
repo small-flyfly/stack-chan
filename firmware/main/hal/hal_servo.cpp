@@ -238,22 +238,24 @@ private:
             mclog::tagDebug(_tag, "pin: {} torque disabled - skipping PWM write", (int)_pin);
             return;
         }
-
-        angle=(180-((angle*180)/1800));//反转方向
+        angle=((90-angle)/10)+90;//映射到0-180度
+        
 
         if((int)_pin == 6)
         {
+            mclog::tagInfo(_tag, "<>    angle: {}° ", angle-_zero_pos);
             int min_angle = _zero_pos - 50;
             int max_angle = _zero_pos + 50;
             angle = uitk::clamp(angle, min_angle, max_angle);
-            mclog::tagInfo(_tag, "<>    angle: {}° ", angle-_zero_pos);
+            
         }
         if((int)_pin == 7)
         {
+            mclog::tagInfo(_tag, "||    angle: {}° ", angle-_zero_pos);
             int min_angle = _zero_pos ;
             int max_angle = _zero_pos + 40;
             angle = uitk::clamp(angle, min_angle, max_angle);
-            mclog::tagInfo(_tag, "||    angle: {}° ", angle-_zero_pos);
+            
         }
 
 
