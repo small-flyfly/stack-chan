@@ -260,7 +260,7 @@ private:
         }
 
 
-        mclog::tagInfo(_tag, "xianzhi                    angle: {}° ", angle-_zero_pos);
+        mclog::tagInfo(_tag, "xianzhi        zero: {}      angle: {}° ", _zero_pos, angle-_zero_pos);
 
         _prev_target_angle = _current_angle;
         _current_angle = angle;
