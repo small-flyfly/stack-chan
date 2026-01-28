@@ -90,15 +90,33 @@ public:
             return false;
         }
 
-        // PWM 舵机无法检测运动状态，通过时间估算
+        // PWM 舵机无法检测实际运动状态，通过时间估算
         uint32_t now = GetHAL().millis();
         uint32_t elapsed = now - _last_move_time;
 
-        // 根据角度移动量估算时间，简单假设每移动1度需要10ms
+        // 根据角度移动量估算时间
         int angle_diff = abs(_current_angle - _prev_target_angle);
-        uint32_t estimated_time = angle_diff * 10;
 
-        return elapsed < (estimated_time + 100); // 加100ms缓冲
+        // 动态计算每度所需时间，考虑角度差越大速度越快
+        // 小角度移动（<5度）：每度约15ms
+        // 中等角度移动（5-30度）：每度约10ms
+        // 大角度移动（>30度）：每度约8ms
+        uint32_t ms_per_degree;
+        if (angle_diff < 5) {
+            ms_per_degree = 15;
+        } else if (angle_diff < 30) {
+            ms_per_degree = 10;
+        } else {
+            ms_per_degree = 8;
+        }
+
+        uint32_t estimated_time = angle_diff * ms_per_degree;
+
+        // 添加基础缓冲时间（50ms）和角度相关缓冲（每度1ms）
+        uint32_t buffer_time = 50 + angle_diff;
+
+        // 判断是否仍在运动中
+        return elapsed < (estimated_time + buffer_time);
     }
 
     void setTorqueEnabled(bool enabled) override

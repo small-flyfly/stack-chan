@@ -116,6 +116,8 @@ public:
 
 private:
     void _apply_current_keyframe();
+    void _interpolate_keyframes(float progress);
+    float _easeInOutCubic(float x);
 
     KeyframeSequence _keyframe_sequence;
     bool _loop;
