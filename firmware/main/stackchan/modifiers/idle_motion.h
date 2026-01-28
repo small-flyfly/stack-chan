@@ -13,7 +13,7 @@ namespace stackchan {
 
 class IdleMotionModifier : public TimerModifier {
 public:
-    IdleMotionModifier(uint32_t interval_min = 2000, uint32_t interval_max = 8000)
+    IdleMotionModifier(uint32_t interval_min = 6000, uint32_t interval_max = 15000)
         : _interval_min(interval_min), _interval_max(interval_max)
     {
         schedule_next_move();
