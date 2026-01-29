@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "hal.h"
+#include "action.h"
 #include <mooncake_log.h>
 #include <mcp_server.h>
 #include <stackchan/stackchan.h>
@@ -14,73 +15,7 @@ using namespace stackchan;
 
 static const std::string _tag = "HAL-MCP";
 
-// 动作库函数实现
-namespace MotionLibrary {
 
-// 点头动作 - 表示同意或认可
-void performNod(int speed = 300) {
-    auto& motion = GetStackChan().motion();
-
-    // 先回到原点
-    motion.goHome(speed);
-    vTaskDelay(pdMS_TO_TICKS(500));
-
-    // 点头动作序列：向上 -> 向下 -> 回到原位
-    motion.pitchServo().moveWithSpeed(-300, speed);
-    vTaskDelay(pdMS_TO_TICKS(500));
-    motion.pitchServo().moveWithSpeed(100, speed);
-    vTaskDelay(pdMS_TO_TICKS(500));
-    motion.pitchServo().moveWithSpeed(0, speed);
-}
-
-// 摇头动作 - 表示不同意或否定
-void performShake(int speed = 300) {
-    auto& motion = GetStackChan().motion();
-
-    // 先回到原点
-    motion.goHome(speed);
-    vTaskDelay(pdMS_TO_TICKS(500));
-
-    // 摇头动作序列：向左 -> 向右 -> 回到原位
-    motion.yawServo().moveWithSpeed(-400, speed);
-    vTaskDelay(pdMS_TO_TICKS(500));
-    motion.yawServo().moveWithSpeed(400, speed);
-    vTaskDelay(pdMS_TO_TICKS(500));
-    motion.yawServo().moveWithSpeed(0, speed);
-}
-
-// 跳舞动作 - 表示开心或庆祝
-void performDance(int speed = 250) {
-    auto& motion = GetStackChan().motion();
-
-    // 先回到原点
-    motion.goHome(speed);
-    vTaskDelay(pdMS_TO_TICKS(500));
-
-    // 跳舞动作序列：左右摆动 + 上下点头
-    for (int i = 0; i < 3; i++) {
-        // 左右摆动
-        motion.yawServo().moveWithSpeed(-200, speed);
-        vTaskDelay(pdMS_TO_TICKS(300));
-        motion.yawServo().moveWithSpeed(200, speed);
-        vTaskDelay(pdMS_TO_TICKS(300));
-        motion.yawServo().moveWithSpeed(0, speed);
-        vTaskDelay(pdMS_TO_TICKS(300));
-
-        // 上下点头
-        motion.pitchServo().moveWithSpeed(-150, speed);
-        vTaskDelay(pdMS_TO_TICKS(300));
-        motion.pitchServo().moveWithSpeed(150, speed);
-        vTaskDelay(pdMS_TO_TICKS(300));
-        motion.pitchServo().moveWithSpeed(0, speed);
-        vTaskDelay(pdMS_TO_TICKS(250));
-    }
-
-    // 回到原点
-    motion.goHome(speed);
-}
-
-} // namespace MotionLibrary
 
 void Hal::xiaozhi_mcp_init()
 {
@@ -102,7 +37,7 @@ void Hal::xiaozhi_mcp_init()
         [](const PropertyList& properties) -> ReturnValue {
             int speed = properties["speed"].value<int>();
             mclog::tagInfo(_tag, "Performing nod action with speed: {}", speed);
-            MotionLibrary::performNod(speed);
+            ActionLibrary::performNod(speed);
             return true;
         });
 
@@ -116,7 +51,7 @@ void Hal::xiaozhi_mcp_init()
         [](const PropertyList& properties) -> ReturnValue {
             int speed = properties["speed"].value<int>();
             mclog::tagInfo(_tag, "Performing shake action with speed: {}", speed);
-            MotionLibrary::performShake(speed);
+            ActionLibrary::performShake(speed);
             return true;
         });
 
@@ -124,13 +59,13 @@ void Hal::xiaozhi_mcp_init()
     mcp_server.AddTool(
         "self.motion.dance",
         "Perform a dancing action. Use this to express happiness, celebration, or excitement. "
-        "This action combines head shaking and nodding in a rhythmic pattern. Speed controls the movement speed (100-300, default 200). "
+        "This action randomly selects one of three dance styles with different rhythmic patterns. Speed controls the movement speed (100-300, default 200). "
         "Trigger phrases: '跳舞', '开心', '庆祝', '高兴', '快乐', '兴奋', '欢乐', '派对', '音乐', '摇摆', '动起来'",
         PropertyList({Property("speed", kPropertyTypeInteger, 200, 100, 300)}),
         [](const PropertyList& properties) -> ReturnValue {
             int speed = properties["speed"].value<int>();
             mclog::tagInfo(_tag, "Performing dance action with speed: {}", speed);
-            MotionLibrary::performDance(speed);
+            ActionLibrary::performDance(speed);
             return true;
         });
 
