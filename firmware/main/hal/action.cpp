@@ -51,7 +51,8 @@ void performShake(int speed) {
 // 跳舞动作 - 表示开心或庆祝
 void performDance(int speed) {
     auto& motion = GetStackChan().motion();
-
+    speed=400;
+    
     // 先回到原点
     motion.goHome(100);
     vTaskDelay(pdMS_TO_TICKS(500));
@@ -73,6 +74,96 @@ void performDance(int speed) {
         vTaskDelay(pdMS_TO_TICKS(600));
         motion.pitchServo().moveWithSpeed(0, speed);
         vTaskDelay(pdMS_TO_TICKS(250));
+    }
+
+    // 回到原点
+    motion.goHome(100);
+}
+
+// 跳舞动作2 - 画8字动作
+void performDance2(int speed) {
+    auto& motion = GetStackChan().motion();
+
+    // 先回到原点
+    motion.goHome(100);
+    vTaskDelay(pdMS_TO_TICKS(500));
+
+    // 画8字动作：横轴和纵轴同时运动
+    for (int i = 0; i < 3; i++) {
+        // 左上
+        motion.yawServo().moveWithSpeed(-300, speed);
+        motion.pitchServo().moveWithSpeed(200, speed);
+        vTaskDelay(pdMS_TO_TICKS(400));
+        
+        // 右上
+        motion.yawServo().moveWithSpeed(300, speed);
+        motion.pitchServo().moveWithSpeed(200, speed);
+        vTaskDelay(pdMS_TO_TICKS(400));
+        
+        // 右下
+        motion.yawServo().moveWithSpeed(300, speed);
+        motion.pitchServo().moveWithSpeed(-200, speed);
+        vTaskDelay(pdMS_TO_TICKS(400));
+        
+        // 左下
+        motion.yawServo().moveWithSpeed(-300, speed);
+        motion.pitchServo().moveWithSpeed(-200, speed);
+        vTaskDelay(pdMS_TO_TICKS(400));
+    }
+
+    // 回到原点
+    motion.goHome(100);
+}
+
+// 跳舞动作3 - 圆周摇摆动作
+void performDance3(int speed) {
+    auto& motion = GetStackChan().motion();
+
+    // 先回到原点
+    motion.goHome(100);
+    vTaskDelay(pdMS_TO_TICKS(500));
+
+    // 圆周摇摆动作：横轴和纵轴同时运动
+    for (int i = 0; i < 3; i++) {
+        // 上
+        motion.yawServo().moveWithSpeed(0, speed);
+        motion.pitchServo().moveWithSpeed(250, speed);
+        vTaskDelay(pdMS_TO_TICKS(300));
+        
+        // 右上
+        motion.yawServo().moveWithSpeed(300, speed);
+        motion.pitchServo().moveWithSpeed(250, speed);
+        vTaskDelay(pdMS_TO_TICKS(300));
+        
+        // 右
+        motion.yawServo().moveWithSpeed(300, speed);
+        motion.pitchServo().moveWithSpeed(0, speed);
+        vTaskDelay(pdMS_TO_TICKS(300));
+        
+        // 右下
+        motion.yawServo().moveWithSpeed(300, speed);
+        motion.pitchServo().moveWithSpeed(-250, speed);
+        vTaskDelay(pdMS_TO_TICKS(300));
+        
+        // 下
+        motion.yawServo().moveWithSpeed(0, speed);
+        motion.pitchServo().moveWithSpeed(-250, speed);
+        vTaskDelay(pdMS_TO_TICKS(300));
+        
+        // 左下
+        motion.yawServo().moveWithSpeed(-300, speed);
+        motion.pitchServo().moveWithSpeed(-250, speed);
+        vTaskDelay(pdMS_TO_TICKS(300));
+        
+        // 左
+        motion.yawServo().moveWithSpeed(-300, speed);
+        motion.pitchServo().moveWithSpeed(0, speed);
+        vTaskDelay(pdMS_TO_TICKS(300));
+        
+        // 左上
+        motion.yawServo().moveWithSpeed(-300, speed);
+        motion.pitchServo().moveWithSpeed(250, speed);
+        vTaskDelay(pdMS_TO_TICKS(300));
     }
 
     // 回到原点

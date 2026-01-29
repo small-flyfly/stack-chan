@@ -19,4 +19,10 @@ void performShake(int speed = 300);
 // 跳舞动作 - 表示开心或庆祝
 void performDance(int speed = 350);
 
+// 跳舞动作2 - 画8字动作
+void performDance2(int speed = 350);
+
+// 跳舞动作3 - 圆周摇摆动作
+void performDance3(int speed = 350);
+
 } // namespace ActionLibrary

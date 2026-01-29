@@ -61,11 +61,28 @@ void Hal::xiaozhi_mcp_init()
         "Perform a dancing action. Use this to express happiness, celebration, or excitement. "
         "This action randomly selects one of three dance styles with different rhythmic patterns. Speed controls the movement speed (100-300, default 200). "
         "Trigger phrases: '跳舞', '开心', '庆祝', '高兴', '快乐', '兴奋', '欢乐', '派对', '音乐', '摇摆', '动起来'",
-        PropertyList({Property("speed", kPropertyTypeInteger, 200, 100, 300)}),
+        PropertyList({Property("speed", kPropertyTypeInteger, 300, 200, 400)}),
         [](const PropertyList& properties) -> ReturnValue {
             int speed = properties["speed"].value<int>();
             mclog::tagInfo(_tag, "Performing dance action with speed: {}", speed);
-            ActionLibrary::performDance(speed);
+            
+            // 随机选择一个跳舞动作
+            int danceStyle = rand() % 3;
+            switch (danceStyle) {
+                case 0:
+                    mclog::tagInfo(_tag, "Performing dance style 1: basic dance");
+                    ActionLibrary::performDance(speed);
+                    break;
+                case 1:
+                    mclog::tagInfo(_tag, "Performing dance style 2: figure-8 dance");
+                    ActionLibrary::performDance2(speed);
+                    break;
+                case 2:
+                    mclog::tagInfo(_tag, "Performing dance style 3: circular swing dance");
+                    ActionLibrary::performDance3(speed);
+                    break;
+            }
+            
             return true;
         });
 
